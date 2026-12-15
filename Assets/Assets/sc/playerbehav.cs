@@ -42,102 +42,77 @@ public class playerbehav : MonoBehaviour
     public float coyoteTime = 0.1f;
 
     private float LastOnGroundTime;
-    
 
-  
+    //save spawn point and read input
     void Start()
     {
         spawnpoint = mybody.position;
         moveInput = InputSystem.actions.FindAction("move");
         JumpInput = InputSystem.actions.FindAction("Jump");
     }
-
-
+    
     void Update()
     {
         inputForce = moveInput.ReadValue<Vector2>();
+
         if (JumpInput.WasPressedThisFrame())
             Jump = true;
     }
-
-    void OnCollisionEnter2D(Collision2D other)
-    {
-        if (other.gameObject.tag == "Spike")
-        {
-            mybody.position = spawnpoint;
-        }
-    }
-
-    private static float Curve(float t, float curve)
-    {
-        if (Mathf.Abs(curve) < 0.0001f)
-            return t;
-        return (Mathf.Exp(t * curve) - 1f) / (Mathf.Exp(curve) - 1f);
-    }
-
+    
     void FixedUpdate()
     {
+        GroundCheck();
+        Move();
+        CanJump();
+    }
+
+    // Check the ground and update coyote time.
+    void GroundCheck()
+    {
         onGround = Physics2D.OverlapCircle(groundcheck.position, checksize, groundLayer);
-        
-        LastOnGroundTime -= Time.fixedDeltaTime;
+
         if (onGround)
-        {
             LastOnGroundTime = coyoteTime;
-        }
-        
-        bool hasInput = Mathf.Abs(inputForce.x) > 0.01f;
+        else
+            LastOnGroundTime -= Time.fixedDeltaTime;
+    }
+
+    // Speed up or slow down based on horizontal input.
+    void Move()
+    {
         float targetSpeed;
-        if (hasInput)
+        float direction;
+        float accelRate;
+        float curve;
+
+        if (Mathf.Abs(inputForce.x) > 0f)
         {
             targetSpeed = inputForce.x * speed;
+            direction = Mathf.Sign(inputForce.x);
+            accelRate = acceleration;
+            curve = curvature;
+
+            if (!onGround)
+                accelRate *= airAcceleration;
         }
         else
         {
             targetSpeed = 0f;
-        }
-        float speedDif = targetSpeed - mybody.linearVelocityX;
-
-        float direction;
-        if (hasInput)
-        {
-            direction = Mathf.Sign(inputForce.x);
-        }
-        else
-        {
             direction = 0f;
+            accelRate = deceleration;
+            curve = decurvature;
+
+            if (!onGround)
+                accelRate *= airDeceleration;
         }
+
+        // Restart the curve when the input direction changes
         if (direction != previousDirection)
         {
             progress = 0f;
             previousDirection = direction;
         }
 
-        float accelRate;
-        float curve;
-        if (hasInput)
-        {
-            accelRate = acceleration;
-            curve = curvature;
-        }
-        else
-        {
-            accelRate = deceleration;
-            curve = decurvature;
-        }
-
-        if (!onGround)
-        {
-            if (hasInput)
-            {
-                accelRate *= airAcceleration;
-            }
-            else
-            {
-                accelRate *= airDeceleration;
-            }
-        }
-
-        
         float step = accelRate * Time.fixedDeltaTime;
         if (progress < 1f && speed > 0f)
         {
@@ -146,14 +121,35 @@ public class playerbehav : MonoBehaviour
             progress = next;
         }
 
-        
+        float speedDif = targetSpeed - mybody.linearVelocityX;
         mybody.linearVelocityX += Mathf.Clamp(speedDif, -step, step);
+    }
 
-        if (Jump && LastOnGroundTime > 0)
+    // curve calculate
+    float Curve(float t, float curve)
+    {
+        if (Mathf.Abs(curve) < 0.0001f)
+            return t;
+
+        return (Mathf.Exp(t * curve) - 1f) / (Mathf.Exp(curve) - 1f);
+    }
+
+    // coyotetime
+    void CanJump()
+    {
+        if (Jump && LastOnGroundTime > 0f)
         {
             mybody.linearVelocityY = jumpPower;
             LastOnGroundTime = 0f;
         }
+
         Jump = false;
+    }
+
+    // Return to the spawn point when entering the trigger.
+    void OnTriggerEnter2D(Collider2D other)
+    {
+        if (other.gameObject.name == "respawn")
+            mybody.position = spawnpoint;
     }
 }
